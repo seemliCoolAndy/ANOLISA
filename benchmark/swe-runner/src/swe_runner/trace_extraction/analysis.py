@@ -83,7 +83,12 @@ def _iter_trace_files(trace_root: str | Path) -> Iterator[tuple[str, Path]]:
         raise ExtractionError(f"Trace directory not found: {root}")
 
     for instance_dir in sorted(path for path in root.iterdir() if path.is_dir()):
-        for trace_file in sorted(instance_dir.glob("trace*.json")):
+        files = list(instance_dir.glob("trace*.json"))
+        # Within one directory only symlinks can repeat a resolved path.
+        if len(files) > 1 and any(path.is_symlink() for path in files):
+            yield from _iter_selected_trace_files(files)
+            continue
+        for trace_file in sorted(files):
             yield instance_dir.name, trace_file
 
 

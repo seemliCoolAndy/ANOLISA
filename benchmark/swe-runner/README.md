@@ -489,6 +489,10 @@ swe-runner analyze-traces \
   --output ./output
 ```
 
+Within each instance, the scan counts a trace once even if several symlinks
+point to it. Files with different resolved paths count separately, even
+when they share a session ID.
+
 Infer the trace window and OpenClaw profiles from run metadata:
 
 ```bash

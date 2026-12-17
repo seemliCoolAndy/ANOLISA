@@ -104,3 +104,31 @@ def test_overlapping_selections_count_each_trace_once(tmp_path: Path, monkeypatc
     assert summaries[0]["execution_count"] == 2
     assert summaries[0]["avg_input_tokens"] == "20.00"
     assert json.loads(summaries[0]["tool_call_counts"]) == {"read": 2}
+
+
+def test_root_scan_matches_explicit_selection_for_trace_aliases(tmp_path: Path) -> None:
+    case = tmp_path / "a"
+    other = tmp_path / "b"
+    case.mkdir()
+    other.mkdir()
+    for index, tokens in enumerate((10, 30), 1):
+        data = {"session_id": "shared", "total_input_tokens": tokens, "tool_call_counts": {"read": 1}}
+        (case / f"trace{index}.json").write_text(json.dumps(data), encoding="utf-8")
+    try:
+        (case / "trace3.json").symlink_to("trace1.json")
+        (other / "trace1.json").symlink_to(case / "trace1.json")
+    except OSError as error:
+        pytest.skip(f"file symlinks unavailable: {error}")
+
+    scanned = analysis.analyze_trace_files(tmp_path, include_metrics=True)
+    selected = analysis.analyze_trace_files(
+        tmp_path, trace_files=list(tmp_path.glob("*/trace*.json")), include_metrics=True
+    )
+    assert scanned == selected
+    rows, summaries = scanned
+    assert [row["instance_id"] for row in rows] == ["a", "a", "b"]
+    assert [row["execution_count"] for row in summaries] == [2, 1]
+    assert summaries[0]["avg_input_tokens"] == "20.00"
+    counts = summaries[0]["tool_call_counts"]
+    assert isinstance(counts, str)
+    assert json.loads(counts) == {"read": 2}

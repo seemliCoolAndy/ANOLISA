@@ -466,6 +466,9 @@ swe-runner analyze-traces \
   --output ./output
 ```
 
+在同一实例中，即使多个符号链接指向同一份 trace，扫描也只统计一次。
+解析符号链接后路径不同的文件会分别计数，即使它们的会话 ID 相同。
+
 从 run metadata 推导时间窗口和 OpenClaw profiles：
 
 ```bash
