@@ -488,7 +488,7 @@ swe-runner analyze-traces \
 |---|---:|---|
 | `--trace-root` | `<output>/analyze-traces/traces` | trace JSON 根目录 |
 | `--output, -o` | `./output` | 输出根目录 |
-| `--trim-ratio` | `0.1` | 截尾平均比例，范围 `[0, 0.5)`。正常运行和预演都会在写入日志或采集 trace 前拒绝无效值。 |
+| `--trim-ratio` | `0.1` | 排序后从两端各去除的比例，范围 `[0, 0.5)`。每端去除的样本数向下取整。例如，设为 `0.29` 时，100 个测量值中最低和最高的各 29 个不参与截尾平均值计算。正常运行和预演都会在写入日志或采集 trace 前拒绝无效值。 |
 | `--openclaw-profiles-dir` | 根据 `--run-metadata` 推导 | OpenClaw local profiles 目录 |
 | `--start` | 无 | 补录窗口开始时间，ISO-8601 或 epoch |
 | `--end` | `now` | 补录窗口结束时间 |

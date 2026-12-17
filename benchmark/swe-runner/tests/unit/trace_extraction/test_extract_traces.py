@@ -16,6 +16,7 @@
 
 import csv
 import json
+from math import nextafter
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from swe_runner.trace_extraction import (
     write_trace_analysis_csvs,
 )
 from swe_runner.trace_extraction.helpers import (
+    _trimmed_mean,
     extract_issue_id,
     extract_user_text,
     ns_to_iso,
@@ -706,6 +708,23 @@ class TestRecordOpenClawJsonlTracesInWindow:
         data = json.loads(recorded[0].read_text(encoding="utf-8"))
         assert data["session_id"] == session_id
         assert data["issue_id"] == "astropy__astropy-12907"
+
+
+@pytest.mark.parametrize(
+    ("size", "ratio", "per_tail"),
+    [
+        (100, 0.29, 29),
+        (100, nextafter(0.29, 0.0), 28),
+        (20, 0.45, 9),
+        (20, nextafter(0.45, 0.0), 8),
+        (30, 1 / 3, 10),
+    ],
+)
+def test_trimmed_mean_respects_whole_sample_boundaries(size: int, ratio: float, per_tail: int) -> None:
+    # Removing another pair changes the mean of squares, unlike a linear sequence.
+    values = [i * i for i in range(size)]
+    retained = values[per_tail:-per_tail]
+    assert _trimmed_mean(values, ratio) == sum(retained) / len(retained)
 
 
 class TestTraceAnalysis:

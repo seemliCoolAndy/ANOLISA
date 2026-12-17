@@ -187,10 +187,17 @@ def _trimmed_mean(values: list[int], trim_ratio: float) -> float:
     if not values:
         return 0.0
 
+    size = len(values)
+    trim_count = floor(size * trim_ratio)
+    # Multiplication can round across a whole-sample boundary in either
+    # direction. For example, 100 * 0.29 falls just short of 29.
+    if (trim_count + 1) / size <= trim_ratio:
+        trim_count += 1
+    elif trim_count / size > trim_ratio:
+        trim_count -= 1
+    if trim_count == 0 or trim_count * 2 >= size:
+        return _mean(values)
     ordered = sorted(values)
-    trim_count = floor(len(ordered) * trim_ratio)
-    if trim_count == 0 or (trim_count * 2) >= len(ordered):
-        return _mean(ordered)
     return _mean(ordered[trim_count:-trim_count])
 
 
