@@ -24,13 +24,24 @@ import pytest
 from ce_runner import batch_resume, batch_runner, run_task
 
 
-@pytest.fixture
-def interrupted_run(tmp_path: Path) -> Path:
+@pytest.fixture(params=["checkpoint", "legacy"])
+def interrupted_run(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     trace = tmp_path / "run"
+    trial = {"trial": 1, "passed": True, "task_score": 1.0}
+    if request.param == "legacy":
+        # A worker can fail before it records a single trial.
+        trace.mkdir()
+        results = [
+            {"task_id": "T001", "trials": [trial]},
+            {"task_id": "T002", "error": "worker unavailable", "trials": []},
+        ]
+        (trace / "batch_results.json").write_text(json.dumps(results), encoding="utf-8")
+        return trace
+
     # Chunk one finished, but the runner stopped before starting T002.
     batch_resume.write_batch_checkpoint(
         trace,
-        [{"task_id": "T001", "trial": {"trial": 1, "passed": True, "task_score": 1.0}}],
+        [{"task_id": "T001", "trial": trial}],
         task_meta={"T001": {}, "T002": {}},
         trials_per_task=1,
         chunk_size=1,
@@ -89,6 +100,16 @@ def test_reordered_superset_keeps_completed_trials(interrupted_run: Path) -> Non
     )
     assert [entry["task_id"] for entry in retained] == ["T001"]
     assert pending == {"T002": [1], "T001": [], "T003": [1]}
+
+
+@pytest.mark.parametrize("invalid", [None, " ", ["T002"]])
+def test_legacy_task_without_trials_requires_an_id(
+    tmp_path: Path, invalid: object
+) -> None:
+    results = [{"task_id": invalid, "trials": []}]
+    (tmp_path / "batch_results.json").write_text(json.dumps(results), encoding="utf-8")
+    with pytest.raises(ValueError, match="task_id"):
+        batch_resume.load_resume_state(tmp_path, ["T001"], 1)
 
 
 @pytest.mark.parametrize("invalid", [None, "T001", ["T001", " "], [["T001"]]])

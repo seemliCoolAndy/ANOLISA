@@ -94,9 +94,16 @@ def _is_valid_trial_number(value: Any, max_trials: int) -> bool:
     )
 
 
-def _normalize_entry(task_id: Any, trial: Any, max_trials: int, source: str) -> dict[str, Any]:
+def _task_id(record: dict[str, Any], source: Path) -> str:
+    task_id = record.get("task_id")
     if not isinstance(task_id, str) or not task_id.strip():
         raise ValueError(f"{source}: expected non-empty string task_id")
+    return task_id
+
+
+def _normalize_entry(
+    task_id: str, trial: Any, max_trials: int, source: Path
+) -> dict[str, Any]:
     if not isinstance(trial, dict):
         raise ValueError(f"{source}: expected trial mapping for task {task_id!r}")
     trial_num = trial.get("trial")
@@ -179,13 +186,10 @@ def load_resume_state(
         for item in entries_raw:
             if not isinstance(item, dict):
                 raise ValueError(f"{checkpoint_path}: expected entry mapping in 'entries'")
+            tid = _task_id(item, checkpoint_path)
+            recorded_task_ids.add(tid)
             raw_entries.append(
-                _normalize_entry(
-                    item.get("task_id"),
-                    item.get("trial"),
-                    trials,
-                    str(checkpoint_path),
-                )
+                _normalize_entry(tid, item.get("trial"), trials, checkpoint_path)
             )
     elif results_path.is_file():
         summary_path = root / "batch_summary.json"
@@ -208,20 +212,21 @@ def load_resume_state(
         for task_item in data:
             if not isinstance(task_item, dict):
                 raise ValueError(f"{results_path}: expected task result mapping")
-            tid = task_item.get("task_id")
+            # A legacy worker failure can record the task with no trials.
+            tid = _task_id(task_item, results_path)
+            recorded_task_ids.add(tid)
             trial_list = task_item.get("trials")
             if not isinstance(trial_list, list):
                 raise ValueError(f"{results_path}: expected 'trials' list for task {tid!r}")
             for trial_obj in trial_list:
                 raw_entries.append(
-                    _normalize_entry(tid, trial_obj, trials, str(results_path))
+                    _normalize_entry(tid, trial_obj, trials, results_path)
                 )
     else:
         raise ValueError(
             f"No {CHECKPOINT_FILENAME} or batch_results.json found in {resume_dir}"
         )
 
-    recorded_task_ids.update(entry["task_id"] for entry in raw_entries)
     extra_task_ids = sorted(recorded_task_ids.difference(selected_task_ids))
     if extra_task_ids:
         raise ValueError(
