@@ -183,7 +183,18 @@ fn scan_numbers(text: &str) -> Vec<f64> {
         {
             i += 1;
         }
-        if let Ok(value) = text[start..i].parse::<f64>() {
+        // In prose, the final period in "999.9." or "-5e2." ends a
+        // sentence. Keep dotted identifiers and malformed numbers intact.
+        let mut literal = &text[start..i];
+        if let Some(number) = literal.strip_suffix('.')
+            && !number.ends_with('.')
+            && bytes.get(i).is_none_or(|b| {
+                b.is_ascii_whitespace() || matches!(b, b'"' | b'\'' | b'\\' | b')' | b']')
+            })
+        {
+            literal = number;
+        }
+        if let Ok(value) = literal.parse::<f64>() {
             out.push(value);
         }
     }
@@ -701,6 +712,27 @@ mod tests {
         let score = check(&items, &summarised, None);
         assert_eq!(score.passed, 0);
         assert!(score.missing.iter().any(|m| m.contains("outlier")));
+    }
+
+    #[test]
+    fn sentence_periods_preserve_numeric_outliers() {
+        let items = [-500.0, 999.9].map(|value| CriticalItem {
+            kind: "outlier",
+            check: Check::Number(value),
+        });
+        for (summary, expected) in [
+            ("Minimum is -500.0. Maximum is 999.9.", 2),
+            ("Minimum is -5e2.\nMaximum is 9.999e2.", 2),
+            ("Only the maximum survived: 999.9.", 1),
+            ("Minimum is -501.0. Maximum is 999.8.", 0),
+            ("Versions -500.0.1 and 999.9.8.", 0),
+            ("Files -500.0.csv and 999.9.md", 0),
+            ("Malformed -500.0.. and 999.9..", 0),
+            ("Malformed -500.0e+ and 999.9e-.", 0),
+        ] {
+            let score = check(&items, &[msg("tool", summary)], None);
+            assert_eq!(score.passed, expected, "{summary}");
+        }
     }
 
     #[test]
