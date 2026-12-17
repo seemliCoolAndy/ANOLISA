@@ -135,6 +135,40 @@ class RewriteBenchmarkTest(unittest.TestCase):
             normalized,
         )
 
+    def test_binary_fingerprints_avoid_whole_file_reads(self) -> None:
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            plugin = Path(temp)
+            (plugin / "bin").mkdir()
+            core = b"tokenless" * 65536 + b"tail"
+            rtk = b"standalone rtk"
+            (plugin / "bin/tokenless").write_bytes(core)
+            launcher = plugin / "bin/rtk"
+            launcher.write_bytes(rtk)
+
+            # Collect metadata for separate executables without timing any commands.
+            version = subprocess.CompletedProcess([], 0, "tokenless 0.9.1", "")
+            stack.enter_context(
+                patch.object(bench, "run_process", return_value=(0, version))
+            )
+            stack.enter_context(
+                patch.object(
+                    bench, "version_contract", return_value=([str(launcher)], {})
+                )
+            )
+            stack.enter_context(
+                patch.object(
+                    Path, "read_bytes", side_effect=AssertionError("whole file")
+                )
+            )
+            report = bench.benchmark(
+                {"old": plugin}, plugin, samples=1, warmup=0, seed=1
+            )
+            result = report["variants"]["old"]
+            self.assertEqual(result["binary_sha256"], hashlib.sha256(core).hexdigest())
+            self.assertEqual(
+                result["rtk_binary_sha256"], hashlib.sha256(rtk).hexdigest()
+            )
+
     def test_nearest_rank_percentiles_include_every_sample(self) -> None:
         result = bench.summarize(list(range(1, 31)))
         self.assertEqual(result["n"], 30)

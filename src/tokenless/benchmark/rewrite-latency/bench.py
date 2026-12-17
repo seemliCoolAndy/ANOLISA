@@ -170,6 +170,15 @@ def run_process(
     return elapsed, result
 
 
+def binary_sha256(path: Path) -> str:
+    """Fingerprint an executable without holding the entire file in memory."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(128 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def fingerprint(plugin: Path) -> dict:
     binary = plugin / "bin/tokenless"
     files = sorted(
@@ -186,7 +195,7 @@ def fingerprint(plugin: Path) -> dict:
         )
     result = {
         "plugin": str(plugin),
-        "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        "binary_sha256": binary_sha256(binary),
         "adapter_sha256": digest.hexdigest(),
     }
     build = plugin / "build.json"
@@ -249,9 +258,7 @@ def benchmark(
                 )
             metadata["rtk_version"] = result.stdout.strip()
             metadata["rtk_command"] = rtk
-            metadata["rtk_binary_sha256"] = hashlib.sha256(
-                Path(rtk[0]).read_bytes()
-            ).hexdigest()
+            metadata["rtk_binary_sha256"] = binary_sha256(Path(rtk[0]))
             metadata["expected_actions"] = actions
             metadata["normalized_commands"] = {}
             contexts[label] = (plugin, state, env, rtk, actions)
