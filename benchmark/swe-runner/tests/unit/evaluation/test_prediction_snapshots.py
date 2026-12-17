@@ -125,6 +125,27 @@ def test_evaluate_rejects_a_damaged_snapshot_before_publishing(tmp_path: Path, d
         assert snapshot.read_bytes() == damaged
 
 
+@pytest.mark.parametrize("linked", [False, True], ids=["file", "symlink"])
+def test_evaluating_latest_preserves_the_input(tmp_path: Path, linked: bool) -> None:
+    latest = tmp_path / "evaluate/predictions.normalized.json"
+    latest.parent.mkdir()
+    record = prediction("edited")
+    original = json.dumps({"example-1": record, "pending": None}).encode()
+    if linked:
+        latest.symlink_to(tmp_path / "edited.json")
+    latest.write_bytes(original)
+
+    with patch("swebench.run_evaluation") as backend:
+        result = CliRunner().invoke(app, ["evaluate", "-p", str(latest), "-o", str(tmp_path)])
+
+    assert result.exit_code == 0, result.exception
+    args = backend.call_args.kwargs
+    assert args["instance_ids"] == ["example-1"]
+    assert get_predictions_from_file(args["predictions_path"], args["dataset_name"], args["split"]) == [record]
+    assert latest.read_bytes() == original
+    assert latest.is_symlink() == linked
+
+
 def test_identical_rerun_reuses_the_snapshot_and_refreshes_latest(tmp_path: Path) -> None:
     evaluate(tmp_path, "first", "initial")
     seen = json.loads((tmp_path / "first-read.json").read_text(encoding="utf-8"))

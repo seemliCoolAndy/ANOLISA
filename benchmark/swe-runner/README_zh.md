@@ -398,6 +398,10 @@ OpenClaw profile、session 和 sandbox agent。
 `evaluate` 会在评分前停止，保留原快照和上次发布的 `predictions.normalized.json`。
 可以用 `--output` 指向新目录继续评测，再核查旧快照。
 
+如果 `--predictions` 指向当前输出目录中的 `evaluate/predictions.normalized.json`，
+评测工具会保留该文件的原始内容，包括跳过的条目。SWE-bench 只从
+`evaluate/prediction-inputs/` 中的独立快照读取可用的预测。
+
 默认评估：
 
 ```bash

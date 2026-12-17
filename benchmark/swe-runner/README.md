@@ -419,6 +419,11 @@ SHA-256 of the current normalized predictions. If the file has changed,
 published `predictions.normalized.json`. Use a fresh `--output` directory to
 continue while you inspect the old snapshot.
 
+If `--predictions` points to the current output directory's
+`evaluate/predictions.normalized.json`, the runner leaves that file intact,
+including skipped entries. SWE-bench reads only the usable predictions
+from a separate snapshot in `evaluate/prediction-inputs/`.
+
 Default evaluation:
 
 ```bash

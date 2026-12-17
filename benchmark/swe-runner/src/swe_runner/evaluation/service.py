@@ -25,7 +25,7 @@ import stat
 import tarfile
 import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from io import BytesIO, StringIO
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -143,7 +143,7 @@ def _verified_snapshot_exists(snapshot: Path, digest: str) -> bool:
     return True
 
 
-def _save_normalized_predictions(output_dir: Path, predictions: dict[str, dict]) -> Path:
+def _save_normalized_predictions(output_dir: Path, predictions: dict[str, dict[str, Any]], *, source: Path) -> Path:
     """Keep the harness input stable while other runs publish their predictions."""
     payload = json.dumps(predictions, indent=2).encode("utf-8")
     snapshots = output_dir / "prediction-inputs"
@@ -157,8 +157,14 @@ def _save_normalized_predictions(output_dir: Path, predictions: dict[str, dict])
         if not _verified_snapshot_exists(snapshot, digest):
             pending.write_bytes(payload)
             pending.replace(snapshot)
+        # A rerun can use the editable copy as input. Keep even the rows
+        # skipped during normalization while grading the filtered snapshot.
+        latest = output_dir / "predictions.normalized.json"
+        with suppress(FileNotFoundError):
+            if latest.samefile(source):
+                return snapshot
         pending.write_bytes(payload)
-        pending.replace(output_dir / "predictions.normalized.json")
+        pending.replace(latest)
     return snapshot
 
 
@@ -266,7 +272,7 @@ def run_evaluation(
     output_dir = output_dir.resolve()
     # Use the validated in-memory data once; the content-addressed snapshot
     # keeps concurrent evaluations from changing the harness input.
-    normalized_path = _save_normalized_predictions(output_dir, predictions)
+    normalized_path = _save_normalized_predictions(output_dir, predictions, source=preds_path)
     logger.info("EVAL_PREDICTIONS_SNAPSHOT run_id=%s path=%s", run_id, normalized_path)
 
     # run/dataset.py passes custom subset paths straight through; the
